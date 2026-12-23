@@ -123,6 +123,44 @@ if (process.env.CARELY_TEST_DB !== '1') {
     assert.equal(rejected.status,403);
   });
   const memberPresent=Boolean(process.env.TEST_MEMBER_EMAIL && process.env.TEST_MEMBER_PASSWORD);
+  test('care reminder: reject past times in place and allow a corrected submission without Referer', {skip:!memberPresent}, async () => {
+    const memberCookie = await login(process.env.TEST_MEMBER_EMAIL, process.env.TEST_MEMBER_PASSWORD);
+    const page = await request('/care', { cookieValue: memberCookie });
+    const form = (await page.text()).match(/<form[^>]+action="\/care\/tasks"[^>]*>[\s\S]*?<\/form>/)?.[0];
+    assert.ok(form, 'member needs a writable care profile');
+    const profileId = form.match(/name="profileId" value="(\d+)"/)?.[1];
+    assert.ok(profileId);
+    const title = 'IT Reminder ' + Date.now();
+    const body = { _csrf: csrf(form), profileId, title, description: 'Test note', dueAt: '2000-01-01T09:00' };
+    const submit = (accept) => request('/care/tasks', { method: 'POST', cookieValue: memberCookie, body, accept });
+    const invalid = await submit('application/json');
+    assert.equal(invalid.status, 422);
+    assert.match((await invalid.json()).message, /tương lai/);
+    const fallback = await submit('text/html');
+    assert.equal(fallback.status, 303);
+    assert.equal(fallback.headers.get('location'), `/care?profileId=${profileId}`);
+    const retry = await request(fallback.headers.get('location'), { cookieValue: memberCookie });
+    assert.equal(retry.status, 200);
+    assert.match(await retry.text(), /tương lai/);
+    assert.equal(await models.CareTask.count({ where: { title } }), 0);
+
+    const { toDateOnlyLocal, addDaysDateOnly } = require('../../backend/utils/dateTime');
+    body.dueAt = addDaysDateOnly(toDateOnlyLocal(), 10) + 'T09:00';
+    try {
+      const created = await submit('application/json');
+      assert.equal(created.status, 200);
+      const result = await created.json();
+      assert.equal(result.ok, true);
+      assert.equal(result.redirectTo, `/care?profileId=${profileId}&view=all`);
+      const calendar = await request(result.redirectTo, { cookieValue: memberCookie });
+      assert.equal(calendar.status, 200);
+      assert.ok((await calendar.text()).includes(title));
+      assert.equal(await models.CareTask.count({ where: { title, health_profile_id: profileId, status: 'pending' } }), 1);
+    } finally {
+      await models.CareTask.destroy({ where: { title, health_profile_id: profileId } });
+    }
+  });
+
   test('member: login -> authorized care view -> create -> forbid early completion -> cancel', {skip:!memberPresent}, async () => {
     const memberCookie=await login(process.env.TEST_MEMBER_EMAIL,process.env.TEST_MEMBER_PASSWORD);
     const response=await request('/care',{cookieValue:memberCookie});

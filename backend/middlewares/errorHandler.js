@@ -20,14 +20,18 @@ function errorHandler(err, req, res, next) { // eslint-disable-line no-unused-va
   if (req.method !== 'GET' && statusCode < 500 && req.session) {
     const referer = req.get('referer');
     const safeDestinations = [
+      [/^\/care\/tasks\/?$/, '/care'],
       [/^\/facilities\/\d+\/appointments\/?$/, '/facilities'],
       [/^\/appointments\/\d+\/?$/, '/appointments'],
       [/^\/facility\/appointments\/\d+\/result\/?$/, '/facility/results'],
       [/^\/facility\/appointments\/\d+\/?$/, '/facility/appointments']
     ];
     const matched = safeDestinations.find(([pattern]) => pattern.test(req.path));
-    // For appointment actions, never return to /auth or the public landing
+    // A browser with no-referrer still needs a safe return path after validation.
     let safePath = matched ? matched[1] : '/';
+    if (safePath === '/care' && statusCode === 422 && /^\d+$/.test(req.body?.profileId)) {
+      safePath = `/care?profileId=${req.body.profileId}`;
+    }
     if (referer) {
       try {
         const origin = `${req.protocol}://${req.get('host')}`;

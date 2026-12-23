@@ -58,7 +58,8 @@
           <label class="field"><span>Tên việc <span class="required-mark">*</span></span><input name="title" required maxlength="180" placeholder="VD: Đo huyết áp buổi tối"></label>
           <label class="field"><span>Thời gian nhắc <span class="required-mark">*</span></span><input type="datetime-local" name="dueAt" required></label>
           <label class="field"><span>Ghi chú</span><textarea name="description" maxlength="500" rows="2" placeholder="Thông tin cần nhớ (tùy chọn)"></textarea></label>
-          <div class="care-reminder-bottom"><p>Chỉ xác nhận hoàn thành khi đã đến giờ thực hiện.</p><button class="btn btn-primary care-submit" type="submit">Thêm nhắc chăm sóc</button></div>
+          <div class="flash flash-warning" role="alert" hidden></div>
+          <div class="care-reminder-bottom"><p>Chọn thời gian nhắc sau thời điểm hiện tại.</p><button class="btn btn-primary care-submit" type="submit">Thêm nhắc chăm sóc</button></div>
         </form>
       </section>
     <% } %>

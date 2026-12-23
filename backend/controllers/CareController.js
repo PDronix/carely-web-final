@@ -8,6 +8,12 @@ const { parseLocalDateTime, startOfLocalDay } = require('../utils/dateTime');
 const validation = require('../utils/validation');
 const { PersonalAppointmentService } = require('../services/PersonalAppointmentService');
 
+const UPCOMING_WINDOW_MS = 7 * 86400000;
+
+function requestsJson(req) {
+  return req.get('accept')?.includes('application/json') || req.get('x-requested-with') === 'XMLHttpRequest';
+}
+
 exports.index = async (req, res, next) => {
   try {
     const profiles = await ProfileAccessService.listAccessibleProfiles(req.user.id);
@@ -26,7 +32,7 @@ exports.index = async (req, res, next) => {
       const where = { health_profile_id: selected.profile.id };
       if (view === 'upcoming') {
         where.status = 'pending';
-        where.due_at = { [Op.between]: [startOfLocalDay(now), new Date(now.getTime() + 7 * 86400000)] };
+        where.due_at = { [Op.between]: [startOfLocalDay(now), new Date(now.getTime() + UPCOMING_WINDOW_MS)] };
       } else if (view !== 'all') {
         where.status = view;
       }
@@ -50,7 +56,7 @@ exports.index = async (req, res, next) => {
 };
 
 exports.completeTask = async (req, res, next) => {
-  const wantsJson = req.get('accept')?.includes('application/json') || req.get('x-requested-with') === 'XMLHttpRequest';
+  const wantsJson = requestsJson(req);
   try {
     const task = await CareService.completeTask(req.user.id, req.params.id, req.body.completionNote);
     if (wantsJson) return res.json({ ok: true, task: { id: task.id, status: task.status, completedAt: task.completed_at, completionNote: task.completion_note } });
@@ -134,8 +140,12 @@ exports.createGeneralTask = async (req, res, next) => {
       description: validation.text(req.body.description, { field: 'Mô tả', max: 500 }),
       dueAt
     });
+    const query = new URLSearchParams({ profileId });
+    if (dueAt.getTime() > Date.now() + UPCOMING_WINDOW_MS) query.set('view', 'all');
+    const redirectTo = `/care?${query}`;
     req.session.flash = { type: 'success', message: 'Đã thêm nhắc chăm sóc.' };
-    res.redirect(`/care?profileId=${profileId}`);
+    if (requestsJson(req)) return res.json({ ok: true, redirectTo });
+    return res.redirect(redirectTo);
   } catch (error) { next(error); }
 };
 
